@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Playthrough Ledger</title>
+<meta name="description" content="Game playthrough checklist: missables by chapter, collectibles and search.">
+<meta name="theme-color" content="#EDF0E9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101411" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zilla+Slab:wght@600;700&display=swap">
+<style>
+/* Layout: a trapper's ledger on a phone. Ruled rows, sticky search, thumb-reach tab bar at the bottom. */
+:root{
+  --bg:#EDF0E9; --surface:#F7F9F4; --raise:#FFFFFF; --ink:#1A211C; --muted:#5C685F; --rule:#CDD6CA; --chip:#E1E7DE;
+  --accent:#962B20; --accent-soft:#F3DED8; --done:#3D6B4B; --done-ink:#FFFFFF; --soon:#835A0C; --soon-soft:#F3E7C9;
+  --font-display:"Zilla Slab", Rockwell, "Roboto Slab", Georgia, serif;
+  --font-body:Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#101411; --surface:#171D19; --raise:#1D2420; --ink:#E2E7DF; --muted:#97A39A; --rule:#2B342E; --chip:#242C27;
+    --accent:#E57D64; --accent-soft:#3B211B; --done:#83B892; --done-ink:#0E1510; --soon:#E3B45A; --soon-soft:#372D17;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#101411; --surface:#171D19; --raise:#1D2420; --ink:#E2E7DF; --muted:#97A39A; --rule:#2B342E; --chip:#242C27;
+  --accent:#E57D64; --accent-soft:#3B211B; --done:#83B892; --done-ink:#0E1510; --soon:#E3B45A; --soon-soft:#372D17;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{padding-top:env(safe-area-inset-top,0px)}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--font-body);-webkit-font-smoothing:antialiased;padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.wrap{max-width:680px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* header */
+.head{padding-block:18px 12px}
+.head-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.eyebrow{font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.game-btn{appearance:none;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;cursor:pointer;min-width:0}
+.game-name{font-family:var(--font-display);font-weight:700;font-size:clamp(25px,7.2vw,32px);line-height:1.02;letter-spacing:-.01em;text-wrap:balance}
+.caret{display:inline-block;width:9px;height:9px;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:translateY(-5px) rotate(45deg);margin-left:8px}
+.game-btn[aria-expanded="true"] .caret{transform:translateY(-1px) rotate(225deg)}
+.pct{text-align:right;flex:none}
+.pct-n{display:block;font-family:var(--font-display);font-weight:700;font-size:32px;line-height:1;font-variant-numeric:tabular-nums}
+.pct-l{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.meter{height:6px;background:var(--chip);border-radius:3px;margin-top:12px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--done);transition:width .35s ease}
+.meta-line{display:flex;justify-content:space-between;align-items:center;gap:6px 12px;margin-top:9px;font-size:12.5px;color:var(--muted);flex-wrap:wrap}
+.chap-link{appearance:none;background:none;border:0;padding:0;cursor:pointer;color:var(--ink);font-weight:600;font-size:12.5px}
+.chap-link span{color:var(--muted);font-weight:500}
+.sync::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);margin-right:6px;vertical-align:1px}
+.sync[data-s="cloud"]::before{background:var(--done)}
+.sync[data-s="offline"]::before{background:var(--soon)}
+.menu{margin-top:14px;padding:14px;border:1px solid var(--rule);border-radius:12px;background:var(--surface);display:grid;gap:10px}
+.menu-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:9px;background:var(--raise);border:1px solid var(--rule);font-weight:600}
+.menu-item span{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--done)}
+.menu-note{margin:0;font-size:13.5px;color:var(--muted);max-width:60ch}
+.backup{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--rule)}
+.menu-h{margin:0;font-weight:700;font-size:14.5px}
+.backup-row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{appearance:none;height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-size:13.5px;font-weight:600;cursor:pointer}
+.btn.ghost{background:var(--raise);color:var(--ink);border-color:var(--rule)}
+#restoreBox{display:grid;gap:8px}
+#restoreText{width:100%;min-height:72px;padding:10px;border-radius:9px;border:1px solid var(--rule);background:var(--raise);color:var(--ink);font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+#backupMsg:empty{display:none}
+
+/* sticky search */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:6;background:var(--bg);border-bottom:1px solid var(--rule)}
+.bar-in{display:flex;gap:8px;padding-block:10px}
+.search{position:relative;flex:1;min-width:0}
+.search svg{position:absolute;left:12px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+#q{width:100%;height:44px;border-radius:10px;border:1px solid var(--rule);background:var(--raise);color:var(--ink);font:16px var(--font-body);padding:0 12px 0 38px}
+#q::placeholder{color:var(--muted)}
+#q:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.toggle{appearance:none;flex:none;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--raise);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.toggle[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+/* sections */
+main{padding-block:4px 8px}
+.sec{padding-top:22px}
+.sec-h{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap}
+.h2{font-family:var(--font-display);font-weight:700;font-size:22px;line-height:1.15;margin:0;text-wrap:balance}
+.sub{margin:4px 0 0;font-size:13.5px;color:var(--muted);max-width:62ch}
+.count{margin-left:auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.count.urgent{color:var(--accent);font-weight:700}
+.count.soon{color:var(--soon);font-weight:700}
+.empty{margin:10px 0 0;padding:14px;border:1px dashed var(--rule);border-radius:10px;color:var(--muted);font-size:14px}
+
+/* chapter picker */
+.chapters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
+.ch{position:relative;display:flex;flex-direction:column;justify-content:center;gap:3px;min-height:60px;padding:9px 4px 8px;border:1px solid var(--rule);border-radius:10px;background:var(--surface);text-align:center;cursor:pointer}
+.ch-n{font-family:var(--font-display);font-weight:700;font-size:17px;line-height:1}
+.ch-p{font-size:10.5px;line-height:1.2;color:var(--muted)}
+.ch.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.ch.on .ch-p{color:var(--bg);opacity:.78}
+.ch:has(input:focus-visible),.chip:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.row input,.chip input,.ch input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;margin:0}
+
+/* ledger rows */
+.list{margin-top:10px;border-top:1px solid var(--rule)}
+.row{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;padding:13px 2px;border-bottom:1px solid var(--rule);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .3s ease}
+.box{width:22px;height:22px;border-radius:5px;border:2px solid var(--muted);background:var(--raise);display:grid;place-items:center;margin-top:1px}
+.box::after{content:"";width:5px;height:10px;border:solid var(--done-ink);border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg);opacity:0}
+.row input:checked + .box{background:var(--done);border-color:var(--done)}
+.row input:checked + .box::after{opacity:1}
+.row input:focus-visible + .box{outline:2px solid var(--accent);outline-offset:2px}
+.txt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.t{font-weight:600;font-size:15.5px;line-height:1.3}
+.d{color:var(--muted);font-size:14px;line-height:1.45}
+.row.on .t{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--muted)}
+.row.locked .t{color:var(--muted)}
+.row.leaving{opacity:0}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.tag{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:var(--chip);color:var(--muted);line-height:1.5;white-space:nowrap}
+.tag.urgent{background:var(--accent-soft);color:var(--accent)}
+.tag.soon,.tag.arthur{background:var(--soon-soft);color:var(--soon)}
+.tag.gone,.tag.varies{background:transparent;border:1px solid var(--rule);padding:1px 6px}
+.tag.varies{border-style:dashed}
+.tag.new{background:var(--accent);color:var(--bg)}
+.tip{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:12px;margin:10px 0;background:var(--surface);border:1px solid var(--rule);border-radius:10px}
+.tip-k{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--soon);padding-top:3px}
+.tip .t,.tip .d{display:block;margin:0}
+.tip .d{margin-top:2px}
+.grp.past .list{opacity:.62}
+
+/* rules */
+.rules{list-style:none;margin:10px 0 0;padding:0;border-top:1px solid var(--rule)}
+.rules li{display:grid;gap:2px;padding:11px 2px;border-bottom:1px solid var(--rule)}
+.rules b{font-size:15px}
+.rules span{font-size:14px;color:var(--muted)}
+
+/* collection links + accordions */
+.cols{margin-top:10px;border-top:1px solid var(--rule)}
+.col-link{appearance:none;background:none;border:0;border-bottom:1px solid var(--rule);width:100%;text-align:left;padding:12px 2px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px 10px;cursor:pointer}
+.cl-t{font-weight:600;font-size:15.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cl-n{font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.col-link.locked .cl-t{color:var(--muted)}
+.mini{grid-column:1/-1;height:4px;background:var(--chip);border-radius:2px;overflow:hidden}
+.mini i{display:block;height:100%;background:var(--done)}
+.col{border-bottom:1px solid var(--rule)}
+.col:first-of-type{border-top:1px solid var(--rule);margin-top:18px}
+.col summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto 16px;align-items:center;gap:8px 12px;padding:16px 2px 14px;cursor:pointer}
+.col summary::-webkit-details-marker{display:none}
+.col-t{font-family:var(--font-display);font-weight:700;font-size:20px;line-height:1.15}
+.col-n{font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.chev{width:9px;height:9px;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:rotate(45deg) translate(-2px,-2px);justify-self:center}
+.col[open] .chev{transform:rotate(225deg) translate(-2px,-2px)}
+.col summary .mini{grid-column:1/-1}
+.col-body{padding:0 0 18px}
+.intro{margin:0 0 4px;font-size:14px;color:var(--muted);max-width:65ch}
+.maplink{display:inline-block;margin-top:14px;color:var(--accent);font-weight:600;font-size:14px;text-decoration:none}
+.maplink:hover{text-decoration:underline}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px;margin-top:12px}
+.chip{position:relative;display:grid;place-items:center;height:44px;border:1px solid var(--rule);border-radius:8px;background:var(--raise);font-weight:600;font-size:14px;font-variant-numeric:tabular-nums;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.chip.on{background:var(--done);border-color:var(--done);color:var(--done-ink)}
+.chip-l{margin:12px 0 0;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.later{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.later li{font-size:14px}
+.later b{font-weight:600}
+.later span{color:var(--muted)}
+.res-h{margin:20px 0 0;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.foot{padding-block:30px 10px;font-size:12.5px;color:var(--muted);max-width:62ch}
+.foot a{color:var(--accent)}
+
+/* tab bar */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--surface);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabs-in{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tab{appearance:none;background:none;border:0;position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 8px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer}
+.tab svg{width:22px;height:22px}
+.tab[aria-current="page"]{color:var(--accent)}
+.badge{position:absolute;top:5px;left:calc(50% + 7px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--bg);font-size:11px;font-weight:700;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="head wrap">
+  <div class="head-top">
+    <button class="game-btn" id="gameBtn" aria-expanded="false" aria-controls="gameMenu">
+      <span class="eyebrow">Playthrough Ledger</span>
+      <span class="game-name" id="gameName">Red Dead Redemption 2<i class="caret" aria-hidden="true"></i></span>
+    </button>
+    <div class="pct"><span class="pct-n" id="pctNum">0%</span><span class="pct-l">complete</span></div>
+  </div>
+  <div class="meter" aria-hidden="true"><i id="meterFill" style="width:0%"></i></div>
+  <div class="meta-line">
+    <button class="chap-link" id="chapLink">Chapter 2 <span>· Horseshoe Overlook</span></button>
+    <span class="sync" id="sync" data-s="local">Saved on this phone</span>
+  </div>
+  <div class="menu" id="gameMenu" hidden>
+    <div class="menu-item">Red Dead Redemption 2 <span>Playing</span></div>
+    <p class="menu-note">Starting another game? Tell Claude which one and it can add that game’s guide here. Your RDR2 progress stays.</p>
+    <div class="backup">
+      <p class="menu-h">Back up your progress</p>
+      <p class="menu-note">Your ticks live on this phone. Now and then, copy a backup code and keep it in a note or a message to yourself.</p>
+      <div class="backup-row">
+        <button class="btn" id="copyBackup">Copy backup code</button>
+        <button class="btn ghost" id="showRestore">Restore from code</button>
+      </div>
+      <div id="restoreBox" hidden>
+        <label class="menu-note" for="restoreText">Paste a backup code:</label>
+        <textarea id="restoreText" rows="3" spellcheck="false" autocomplete="off"></textarea>
+        <div class="backup-row"><button class="btn" id="doRestore">Restore progress</button></div>
+      </div>
+      <p class="menu-note" id="backupMsg" role="status"></p>
+    </div>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="wrap bar-in">
+    <label class="search" for="q">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="q" type="search" placeholder="What do I look for?" autocomplete="off" enterkeyhint="search" aria-label="Search the guide">
+    </label>
+    <button class="toggle" id="hideBtn" aria-pressed="false">Hide done</button>
+  </div>
+</div>
+
+<main class="wrap" id="view" aria-live="polite"></main>
+
+<nav class="tabs" aria-label="Sections">
+  <div class="wrap tabs-in">
+    <button class="tab" data-tab="now" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>
+      Right now
+    </button>
+    <button class="tab" data-tab="missables">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12M6 21h12M7.5 3v2.5c0 2.5 4.5 4 4.5 6.5s-4.5 4-4.5 6.5V21M16.5 3v2.5c0 2.5-4.5 4-4.5 6.5s4.5 4 4.5 6.5V21"/></svg>
+      Missables<span class="badge" id="missBadge" hidden>0</span>
+    </button>
+    <button class="tab" data-tab="collect">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M14.5 17l2 2 3.5-4"/></svg>
+      Collect
+    </button>
+  </div>
+</nav>
+
+<script>
+/* ---------- Guide data: Red Dead Redemption 2 (story mode) ---------- */
+const GAME = {
+  id: "rdr2",
+  name: "Red Dead Redemption 2",
+  map: "https://rdr2map.com/",
+  chapters: [
+    {c:1, s:"Ch 1", n:"Colter"},
+    {c:2, s:"Ch 2", n:"Horseshoe Overlook"},
+    {c:3, s:"Ch 3", n:"Clemens Point"},
+    {c:4, s:"Ch 4", n:"Saint Denis"},
+    {c:5, s:"Ch 5", n:"Guarma"},
+    {c:6, s:"Ch 6", n:"Beaver Hollow"},
+    {c:7, s:"Epi 1", n:"Pronghorn Ranch"},
+    {c:8, s:"Epi 2", n:"Beecher’s Hope"}
+  ],
+  rules: [
+    ["Save to a new slot at the start of every chapter", "RDR2 autosaves over itself. A manual save lets you go back if something slips."],
+    ["Clear camp before the chapter’s last missions", "Gang side missions, item requests and donations change or vanish when camp moves."],
+    ["Sit by the campfire at night", "Roughly 8 PM to 3 AM, gang members chat and mention items they want."],
+    ["Keep your Honor up if you want everything", "Some strangers only show up for a high-Honor Arthur."],
+    ["Arthur’s business ends with Chapter 6", "Many strangers, the gunslingers and Arthur’s cash don’t carry over to John."]
+  ],
+  missables: [
+    {by:2, title:"Gone after Chapter 2", items:[
+      {id:"m-c2camp", t:"Horseshoe Overlook camp missions", d:"Take every gang member’s side mission while its icon is up at camp: Pearson’s hunt, Uncle’s cattle rustling, Lenny’s and Micah’s coach robberies, Charles’s bison hunt, Javier’s house robbery.", from:2, v:1},
+      {id:"m-compass", t:"Pearson’s naval compass", d:"Pearson asks for one at camp. Hand it over before the chapter ends.", from:2}
+    ]},
+    {by:4, title:"Gone after Chapter 4", items:[
+      {id:"m-tithing", t:"Camp donations and ledger upgrades", d:"The tithing box behind Dutch’s tent is gone after Chapter 4. A $250 total is tied to an achievement. Buy the camp upgrades you want too.", from:2, v:1},
+      {id:"m-requests", t:"Camp item requests", d:"A pipe, a pen, a pocket watch, a harmonica and Hosea’s book. Listen at the campfire at night to hear who wants what.", from:2, v:1},
+      {id:"m-c4camp", t:"Shady Belle camp missions", d:"Clear every gang member’s side mission before the chapter’s final story missions.", from:4, v:1}
+    ]},
+    {by:5, title:"Chapter 5 only (Guarma)", items:[
+      {id:"m-guarma", t:"Study Guarma’s animals", d:"Some species live only on Guarma, and you can’t go back. Study each one with binoculars for the Compendium.", from:5}
+    ]},
+    {by:6, title:"Gone after Chapter 6", items:[
+      {id:"m-snakeoil", t:"Good, Honest, Snake Oil", d:"Starts at the Valentine police station.", from:2},
+      {id:"m-truelove", t:"The Course of True Love, last parts", d:"Mary Linton’s later letters. Parts IV and V close with Chapter 6.", from:2, v:1},
+      {id:"m-willard", t:"The Widow of Willard’s Rest", d:"Charlotte Balfour’s stranger strand."},
+      {id:"m-fundraiser", t:"Fundraiser", d:"A stranger strand that isn’t offered after Chapter 6."},
+      {id:"m-american", t:"American Dreams", d:"Finish every part, not just the first.", v:1},
+      {id:"m-absolution", t:"Do Not Seek Absolution I & II", d:"Edith Downes in Annesburg. Only appears if your Honor is high.", from:6},
+      {id:"m-angels", t:"Of Men and Angels", d:"Shows up on the streets of Saint Denis during Chapter 6.", from:6},
+      {id:"m-c6opt", t:"Archeology for Beginners · Honor, Amongst Thieves", d:"Chapter 6 optional missions that close with the chapter.", from:6, v:1},
+      {id:"m-loans", t:"Last loan-sharking debts", d:"Strauss’s remaining debtors vanish when Chapter 6 ends.", from:6, v:1},
+      {id:"m-money", t:"Spend Arthur’s money", d:"His cash doesn’t carry over to John.", from:6},
+      {id:"m-horse", t:"Ride a horse you can lose", d:"Arthur’s horse doesn’t survive the final missions. Switch to a spare before you start them.", from:6}
+    ]},
+    {by:null, title:"Any time, but grab it on the spot", items:[
+      {id:"m-rareshotgun", t:"Rare Shotgun", d:"A hostile hermit in a hut north of Annesburg (Roanoke Ridge) carries it. Loot his body straight away, or it’s lost.", from:2, v:1},
+      {tip:1, t:"Legendary animals may not come back", d:"Guides say one killed by a predator or another hunter can be gone for good. Hunt them early."}
+    ]}
+  ],
+  collections: [
+    {id:"la", title:"Legendary Animals", from:2, kind:"rows",
+     intro:"Their map markers appear after Hosea’s Chapter 2 mission “Exit Pursued by a Bruised Ego”. At each marker, use Eagle Eye to find three clues, then the animal. A Trapper turns the pelts into outfit pieces; a Fence turns claws, tusks and antlers into talismans. Three live in New Austin, which only John can roam.",
+     items:[
+      {id:"la-bear", t:"Bharati Grizzly Bear", d:"Grizzlies East, just north of O’Creagh’s Run. You meet it in “Exit Pursued by a Bruised Ego”; stay after the mission to finish the hunt."},
+      {id:"la-wolf", t:"Wolf", d:"Cotorra Springs, the geyser field in Grizzlies East."},
+      {id:"la-elk", t:"Elk", d:"Cumberland Forest, east of Fort Wallace and Bacchus Station."},
+      {id:"la-ram", t:"Bighorn Ram", d:"Between the Dakota River and Cattail Pond, west of Valentine.", v:1},
+      {id:"la-wbison", t:"White Bison", d:"Lake Isabella, far north in Ambarino. Wear a winter coat."},
+      {id:"la-buck", t:"Buck", d:"Big Valley, north-west of Strawberry past Lake Owanjila. Its antler makes a trinket that helps you get pristine pelts."},
+      {id:"la-moose", t:"Moose", d:"Roanoke Ridge, New Hanover."},
+      {id:"la-beaver", t:"Beaver", d:"Around Butcher Creek, Roanoke Ridge.", v:1},
+      {id:"la-fox", t:"Fox", d:"Mattock Pond, just north of Rhodes."},
+      {id:"la-coyote", t:"Coyote", d:"Scarlett Meadows near Rhodes and Flat Iron Lake. Follow the map icon.", v:1},
+      {id:"la-boar", t:"Boar", d:"Bluewater Marsh, north of Saint Denis.", v:1},
+      {id:"la-gator", t:"Bull Gator", d:"Bayou Nwa, just west of Lakay. Bring your strongest rifle."},
+      {id:"la-panther", t:"Giaguaro Panther", d:"South of Scarlett Meadows in Lemoyne. Only appears after Master Hunter Challenge #9.", v:1},
+      {id:"la-cougar", t:"Cougar", d:"Gaptooth Ridge, west of Tumbleweed (New Austin).", from:7},
+      {id:"la-pronghorn", t:"Pronghorn", d:"South-west New Austin. Follow the map icon.", from:7, v:1},
+      {id:"la-tatanka", t:"Tatanka Bison", d:"Hennigan’s Stead, south-east of MacFarlane’s Ranch and north-west of Manteca Falls.", from:7}
+     ]},
+    {id:"lf", title:"Legendary Fish", from:2, kind:"rows",
+     intro:"Meet Jeremy Gill (“A Fisher of Fish”) for the map. Normal lures won’t work. Buy the Special Lake, River and Swamp lures at the bait shop in Lagras and match the lure to the water. Three fish are in the far south-west and wait for the Epilogue.",
+     items:[
+      {id:"lf-bluegill", t:"Bluegill", d:"Flat Iron Lake, east side, south-west of Rhodes."},
+      {id:"lf-bullhead", t:"Bullhead Catfish", d:"The channel on the west side of Sisika Penitentiary’s island. It’s a restricted area, so expect trouble.", v:1},
+      {id:"lf-chain", t:"Chain Pickerel", d:"Dakota River, north-west of Flatneck Station.", v:1},
+      {id:"lf-sturgeon", t:"Lake Sturgeon", d:"By the railroad bridge south-west of Saint Denis.", v:1},
+      {id:"lf-gar", t:"Longnose Gar", d:"Bayou Nwa, in the swamp north of Lakay."},
+      {id:"lf-muskie", t:"Muskie", d:"Van Horn Trading Post, off the foot of the lighthouse."},
+      {id:"lf-perch", t:"Perch", d:"Elysian Pool, Roanoke Ridge."},
+      {id:"lf-smallmouth", t:"Smallmouth Bass", d:"Lake Owanjila, by the dam, west of Strawberry."},
+      {id:"lf-sockeye", t:"Sockeye Salmon", d:"Lake Isabella, out on the ice in the far north."},
+      {id:"lf-steelhead", t:"Steelhead Trout", d:"Kamassa River in Roanoke Ridge, near the Brandywine Drop waterfall.", v:1},
+      {id:"lf-rockbass", t:"Rock Bass", d:"Aurora Basin, west of Blackwater and Manzanita Post.", from:7},
+      {id:"lf-redfin", t:"Redfin Pickerel", d:"Stillwater Creek, by MacFarlane’s Ranch (New Austin).", from:7},
+      {id:"lf-largemouth", t:"Largemouth Bass", d:"San Luis River and Lake Don Julio, south-east of Armadillo (New Austin).", from:7, v:1},
+      {id:"lf-catfish", t:"Legendary Catfish", d:"Shows up in the Epilogue once the other 13 are caught. Guides disagree on whether it counts for 100%.", from:7, tags:["bonus"], v:1}
+     ]},
+    {id:"gs", title:"Gunslingers", from:2, by:6, tags:["arthur"], kind:"rows",
+     intro:"“The Noblest of Men, and a Woman”. Talk to Theodore Levin in the smaller saloon in Valentine, then look at each photo in your satchel to see where that gunslinger is. Calloway’s part opens in Chapter 4. Arthur only.",
+     items:[
+      {id:"gs-flaco", t:"Flaco Hernandez", d:"Near Cairn Lake, south-east of Colter, up in the snow. Reward: Flaco’s Revolver."},
+      {id:"gs-granger", t:"Emmet Granger", d:"His hog farm near Flatneck Station. Reward: Granger’s Revolver.", v:1},
+      {id:"gs-midnight", t:"Billy Midnight", d:"Reward: Midnight’s Pistol. Pick it up after the duel or it’s gone."},
+      {id:"gs-belle", t:"Black Belle", d:"No weapon to collect from her."},
+      {id:"gs-calloway", t:"Jim “Boy” Calloway", d:"Opens in Chapter 4: Levin and Calloway are on a ship in Saint Denis. Pick up Calloway’s Revolver after the final duel.", from:4}
+     ]},
+    {id:"ex", title:"Exotics for Algernon", from:4, kind:"rows",
+     intro:"“Duchesses and Other Animals”. Algernon Wasserman, just north of Saint Denis, opens after “The Gilded Cage” in Chapter 4. Five rounds of orchids, bird plumes and gator eggs. Your current list is in the satchel under Documents → Notes → Exotic Collector’s List. Pays $760 in all, plus a hat and Algernon’s Revolver.",
+     items:[
+      {id:"ex-1", t:"Round 1", d:"Most guides: 15 Lady of the Night Orchids. Pays $110."},
+      {id:"ex-2", t:"Round 2", d:"Plumes and orchids. Check the Exotic Collector’s List for exact counts."},
+      {id:"ex-3", t:"Round 3", d:"Gator eggs and orchids. Check the list for exact counts."},
+      {id:"ex-4", t:"Round 4", d:"More orchids. Check the list for exact counts."},
+      {id:"ex-5", t:"Round 5", d:"Pays $200, the Exotic hat and Algernon’s Revolver."},
+      {tip:1, t:"Where to look", d:"Eagle Eye makes orchids glow. Gator eggs sit on the banks of Bayou Nwa. Egrets, herons and spoonbills in the Lemoyne marshes give plumes."}
+     ]},
+    {id:"dc", title:"Dreamcatchers", from:2, kind:"chips", count:20, unit:"Dreamcatcher",
+     intro:"No quest needed. Dreamcatchers hang from trees around the map, and Arthur sketches each one. Once you have all 20, look behind the waterfall at Elysian Pool for the Ancient Arrowhead, a bow trinket."},
+    {id:"db", title:"Dinosaur Bones", from:2, kind:"chips", count:30, unit:"Bone",
+     intro:"“A Test of Faith” with Deborah MacGuiness. Mail each bone’s location from any post office. Rewards come at 1 and 15 bones, and the Jawbone Knife at 30. Several bones are in New Austin, so you’ll finish in the Epilogue."},
+    {id:"rc", title:"Rock Carvings", from:2, kind:"chips", count:10, unit:"Carving",
+     intro:"“Geology for Beginners”. Talk to Francis Sinclair outside his cabin north-west of Strawberry. Mail each carving from a post office. After all 10, wait a day or two for his invitation and go back to the cabin. Rewards include the Old Brass Compass."},
+    {id:"cc", title:"Cigarette Card Sets", from:2, kind:"chips", count:12, unit:"Set",
+     intro:"“Smoking and Other Hobbies”. Phineas T. Ramsbottom sits on a bench at Flatneck Station after the mission “Who Is Not Without Sin”. 144 cards in 12 sets of 12. Cigarette packs from general stores hold cards, and more lie around houses and camps. Mail each full set to him from a post office."},
+    {id:"th", title:"Treasure Hunts", from:2, kind:"rows",
+     intro:"Each hunt is a chain of 2–3 sketched maps, and only the last one shows where the treasure is. The payout is mostly gold bars, which sell at a Fence.",
+     items:[
+      {id:"th-high", t:"High Stakes Treasure", d:"A three-map chain. Follow each sketch to the next map.", v:1},
+      {id:"th-poison", t:"Poisonous Trail Treasure", d:"Three maps, ending in 4 gold bars."},
+      {id:"th-jack", t:"Jack Hall Gang Treasure", d:"A chain of maps. Guides say the first one has no fixed spot.", v:1},
+      {id:"th-land", t:"Landmarks of Riches", d:"The final stash is on Mount Shann, north of Strawberry."},
+      {id:"th-torn", t:"Torn Treasure Map", d:"Collect the first pieces whenever you find them. The treasure itself only opens in the Epilogue.", from:7},
+      {id:"th-tresor", t:"Le Trésor des Morts", d:"Pre-order, Special and Ultimate Edition bonus.", tags:["edition"]}
+     ]}
+  ]
+};
+const TAGS = {arthur:"Arthur only", bonus:"Bonus", edition:"Some editions"};
+
+/* ---------- Derived structures ---------- */
+const COLS = GAME.collections.map(col => {
+  let items;
+  if (col.kind === "chips") {
+    items = Array.from({length: col.count}, (_, k) => ({id: col.id + "-" + (k + 1), n: k + 1, t: col.unit + " " + (k + 1), from: col.from, chip: true}));
+  } else {
+    items = col.items.map(i => ({...i, from: i.from || col.from, by: i.by || col.by || null, tags: [...(col.tags || []), ...(i.tags || [])]}));
+  }
+  items.forEach(i => { i.colId = col.id; i.secTitle = col.title; });
+  return {...col, items};
+});
+const GROUPS = GAME.missables.map(g => ({...g, items: g.items.map(i => ({...i, by: i.tip ? null : g.by, secTitle: "Missables"}))}));
+GROUPS.forEach(g => {
+  if (!g.by) return;
+  const extra = COLS.flatMap(c => c.items.filter(i => !i.tip && i.by === g.by));
+  g.items = [...g.items.filter(i => !i.tip), ...extra, ...g.items.filter(i => i.tip)];
+});
+const MISSABLE_ITEMS = GROUPS.flatMap(g => g.items);
+const ITEMS = [...new Map([...MISSABLE_ITEMS, ...COLS.flatMap(c => c.items)].map(i => [i.id || ("tip:" + i.t), i])).values()];
+ITEMS.forEach(i => { i.hay = [i.t, i.d || "", i.secTitle, ...(i.tags || []).map(k => TAGS[k] || "")].join(" ").toLowerCase(); });
+const COUNTED = ITEMS.filter(i => !i.tip);
+
+/* ---------- State ---------- */
+const LS_KEY = "ledger.v1." + GAME.id;
+const LS_UI = "ledger.ui.v1";
+let state = {done: {}, chapter: 2};
+let ui = {tab: "now", hide: false, q: "", open: {la: true}};
+
+function loadLocal() {
+  try { const s = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (s && s.done) state = {done: s.done, chapter: s.chapter || 2}; } catch (e) {}
+  try { const u = JSON.parse(localStorage.getItem(LS_UI) || "null"); if (u) ui = {...ui, tab: u.tab || "now", hide: !!u.hide, open: u.open || ui.open}; } catch (e) {}
+}
+function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {} }
+function saveUI() { try { localStorage.setItem(LS_UI, JSON.stringify({tab: ui.tab, hide: ui.hide, open: ui.open})); } catch (e) {} }
+
+/* ---------- Saving: progress lives on this phone ---------- */
+function setSync(text) { const el = document.getElementById("sync"); el.dataset.s = /^Offline/.test(text) ? "offline" : "cloud"; el.textContent = text; }
+function queueWrite() { saveLocal(); }
+async function initStorage() {
+  // Ask the browser to keep this app's data even when the phone is low on space.
+  try { if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch (e) {}
+}
+
+/* ---------- Helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const chap = c => GAME.chapters.find(x => x.c === c) || GAME.chapters[0];
+const chShort = c => c <= 6 ? "Ch " + c : "Epilogue " + (c - 6);
+const chLong = c => c <= 6 ? "Chapter " + c : "Epilogue " + (c - 6);
+const isDone = id => !!state.done[id];
+
+function habits(C) {
+  if (C > 6) return [];
+  const h = [{id: "pre-" + C + "-save", t: "Make a manual save", d: "Use a new slot before the chapter’s last story missions. Autosaves overwrite each other."}];
+  if (C >= 2 && C !== 5) h.push({id: "pre-" + C + "-camp", t: "Clear every camp mission", d: "Do each gang member’s side mission while its icon shows at camp."});
+  if (C >= 2 && C <= 4) h.push({id: "pre-" + C + "-req", t: "Hand in item requests and donate", d: "Check campfire chatter and the tithing box before camp moves."});
+  if (C === 6) h.push({id: "pre-6-arthur", t: "Wrap up Arthur’s business", d: "Strangers, debts, money and your horse. They’re all in “Last chance” above."});
+  return h;
+}
+function colStats(col, C) {
+  const all = col.items.filter(i => !i.tip);
+  const avail = all.filter(i => (i.from || 1) <= C);
+  return {done: all.filter(i => isDone(i.id)).length, total: all.length, avail: avail.length};
+}
+function minFrom(col) { return Math.min(...col.items.filter(i => !i.tip).map(i => i.from || 1)); }
+
+/* ---------- Pieces ---------- */
+function rowHTML(it, opt) {
+  opt = opt || {};
+  if (it.tip) return `<div class="tip"><span class="tip-k">Tip</span><div><span class="t">${esc(it.t)}</span><span class="d">${esc(it.d)}</span></div></div>`;
+  const on = isDone(it.id);
+  if (ui.hide && on) return "";
+  const C = state.chapter, tags = [];
+  if (opt.showSec && it.colId) tags.push(`<span class="tag">${esc(it.secTitle)}</span>`);
+  const locked = (it.from || 1) > C;
+  if (locked) tags.push(`<span class="tag">Opens ${esc(chShort(it.from))}</span>`);
+  else if (it.by && !opt.noBy) {
+    if (it.by === C) tags.push(`<span class="tag urgent">Last chance</span>`);
+    else if (it.by < C) { if (!on) tags.push(`<span class="tag gone">Passed</span>`); }
+    else tags.push(`<span class="tag">Until end of ${esc(chShort(it.by))}</span>`);
+  }
+  (it.tags || []).forEach(k => tags.push(`<span class="tag ${esc(k)}">${esc(TAGS[k] || k)}</span>`));
+  if (it.v) tags.push(`<span class="tag varies" title="Guides disagree on some details">Guides vary</span>`);
+  return `<label class="row${on ? " on" : ""}${locked ? " locked" : ""}"><input type="checkbox" id="ck-${esc(it.id)}" data-id="${esc(it.id)}"${on ? " checked" : ""}><span class="box" aria-hidden="true"></span><span class="txt"><span class="t">${esc(it.t)}</span>${it.d ? `<span class="d">${esc(it.d)}</span>` : ""}${tags.length ? `<span class="tags">${tags.join("")}</span>` : ""}</span></label>`;
+}
+function listHTML(items, opt) {
+  const rows = items.map(i => rowHTML(i, opt)).join("");
+  if (!rows) return `<p class="empty">All done here.</p>`;
+  return `<div class="list">${rows}</div>`;
+}
+function chipHTML(it) {
+  const on = isDone(it.id);
+  return `<label class="chip${on ? " on" : ""}"><input type="checkbox" id="ck-${esc(it.id)}" data-id="${esc(it.id)}"${on ? " checked" : ""} aria-label="${esc(it.t)}"><span aria-hidden="true">${it.n}</span></label>`;
+}
+function colLinkHTML(col, C) {
+  const s = colStats(col, C);
+  const pct = s.total ? Math.round(s.done / s.total * 100) : 0;
+  const isNew = C > 1 && col.items.some(i => !i.tip && (i.from || 1) === C);
+  const locked = s.avail === 0;
+  const right = locked ? "Opens " + chShort(minFrom(col)) : s.done + " / " + s.total;
+  return `<button class="col-link${locked ? " locked" : ""}" data-goto="${esc(col.id)}"><span class="cl-t">${esc(col.title)}${isNew ? ` <span class="tag new">New</span>` : ""}</span><span class="cl-n">${esc(right)}</span><span class="mini" aria-hidden="true"><i style="width:${pct}%"></i></span></button>`;
+}
+
+/* ---------- Views ---------- */
+function viewNow() {
+  const C = state.chapter;
+  let h = `<section class="sec"><h2 class="h2">Where are you in the story?</h2><p class="sub">Pick your chapter. Everything below follows it.</p><div class="chapters" role="radiogroup" aria-label="Your chapter">${
+    GAME.chapters.map(c => `<label class="ch${c.c === C ? " on" : ""}"><input type="radio" name="chapter" id="chap-${c.c}" value="${c.c}"${c.c === C ? " checked" : ""}><span class="ch-n">${esc(c.s)}</span><span class="ch-p">${esc(c.n)}</span></label>`).join("")
+  }</div></section>`;
+
+  if (C <= 6) {
+    const last = MISSABLE_ITEMS.filter(i => i.by === C && !i.tip);
+    const left = last.filter(i => !isDone(i.id)).length;
+    h += `<section class="sec"><div class="sec-h"><h2 class="h2">Last chance in ${esc(chLong(C))}</h2>${last.length ? `<span class="count${left ? " urgent" : ""}">${left} left</span>` : ""}</div>`;
+    if (last.length) h += listHTML(last, {noBy: true, showSec: true});
+    else h += `<p class="empty">${C === 1 ? "Nothing to chase yet. Chapter 1 is a short opening, and the world opens up in Chapter 2." : "Nothing is lost at the end of this chapter. Use the time for collections."}</p>`;
+    h += `</section>`;
+
+    const hb = habits(C);
+    h += `<section class="sec"><h2 class="h2">Before the chapter’s last mission</h2>${listHTML(hb, {noBy: true})}</section>`;
+
+    if (C + 1 <= 6) {
+      const nx = MISSABLE_ITEMS.filter(i => i.by === C + 1 && !i.tip);
+      if (nx.length) {
+        const nl = nx.filter(i => !isDone(i.id)).length;
+        h += `<section class="sec"><div class="sec-h"><h2 class="h2">Due by the end of ${esc(chLong(C + 1))}</h2><span class="count${nl ? " soon" : ""}">${nl} left</span></div>${listHTML(nx, {noBy: true, showSec: true})}</section>`;
+      }
+    }
+  } else {
+    h += `<section class="sec"><h2 class="h2">You’re playing as John</h2><p class="sub">Arthur’s missables are behind you. Everything left below can still be done, and New Austin is open.</p></section>`;
+  }
+
+  h += `<section class="sec"><h2 class="h2">Collections</h2><div class="cols">${COLS.map(c => colLinkHTML(c, C)).join("")}</div></section>`;
+
+  if (C <= 6) {
+    const later = COUNTED.filter(i => (i.from || 1) >= 7 && !isDone(i.id));
+    if (later.length) {
+      const by = {};
+      later.forEach(i => { (by[i.secTitle] = by[i.secTitle] || []).push(i.t); });
+      h += `<section class="sec"><h2 class="h2">Saved for the Epilogue</h2><p class="sub">These need John and New Austin. Don’t chase them yet.</p><ul class="later">${
+        Object.entries(by).map(([k, v]) => `<li><b>${esc(k)}:</b> <span>${esc(v.join(", "))}</span></li>`).join("")
+      }</ul></section>`;
+    }
+  }
+  return h;
+}
+
+function viewMissables() {
+  const C = state.chapter;
+  let h = `<section class="sec"><h2 class="h2">Rules of thumb</h2><ul class="rules">${GAME.rules.map(([t, d]) => `<li><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join("")}</ul></section>`;
+  GROUPS.forEach(g => {
+    const real = g.items.filter(i => !i.tip);
+    const left = real.filter(i => !isDone(i.id)).length;
+    let st = "";
+    if (g.by) {
+      if (g.by < C) st = `<span class="tag gone">Passed</span>`;
+      else if (g.by === C) st = `<span class="tag urgent">Last chance</span>`;
+      else if (g.by === C + 1) st = `<span class="tag soon">Next chapter</span>`;
+    }
+    h += `<section class="sec grp${g.by && g.by < C ? " past" : ""}"><div class="sec-h"><h2 class="h2">${esc(g.title)}</h2>${st}<span class="count">${left} left</span></div>${listHTML(g.items, {noBy: true, showSec: false})}</section>`;
+  });
+  return h;
+}
+
+function viewCollect() {
+  const C = state.chapter;
+  return `<section class="sec"><h2 class="h2">Collections</h2><p class="sub">Tap a collection to open it. Items marked with a chapter aren’t available yet.</p>` + COLS.map(col => {
+    const s = colStats(col, C);
+    const pct = s.total ? Math.round(s.done / s.total * 100) : 0;
+    const body = col.kind === "chips"
+      ? `<p class="chip-l">Tap each one you’ve found</p><div class="chips">${col.items.map(chipHTML).join("")}</div>`
+      : listHTML(col.items, {});
+    return `<details class="col" id="col-${esc(col.id)}" data-col="${esc(col.id)}"${ui.open[col.id] ? " open" : ""}><summary><span class="col-t">${esc(col.title)}</span><span class="col-n">${s.done} / ${s.total}</span><span class="chev" aria-hidden="true"></span><span class="mini" aria-hidden="true"><i style="width:${pct}%"></i></span></summary><div class="col-body"><p class="intro">${esc(col.intro)}</p>${body}<a class="maplink" href="${esc(GAME.map)}" target="_blank" rel="noopener">Find spots on the interactive map ↗</a></div></details>`;
+  }).join("") + `</section>`;
+}
+
+function viewSearch() {
+  const C = state.chapter;
+  const words = ui.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const match = s => words.every(w => s.includes(w));
+  const cols = COLS.filter(c => match((c.title + " " + c.intro + " " + (c.unit || "")).toLowerCase()));
+  const items = ITEMS.filter(i => !i.chip && match(i.hay));
+  let h = "";
+  if (!cols.length && !items.length) {
+    return `<section class="sec"><h2 class="h2">No match for “${esc(ui.q.trim())}”</h2><p class="sub">Try a place (Valentine, Saint Denis), an animal (bear, gator) or a reward (revolver, compass).</p></section>`;
+  }
+  if (cols.length) h += `<p class="res-h">Collections</p><div class="cols">${cols.map(c => colLinkHTML(c, C)).join("")}</div>`;
+  const groups = {};
+  items.forEach(i => { (groups[i.secTitle] = groups[i.secTitle] || []).push(i); });
+  Object.entries(groups).forEach(([k, v]) => { h += `<p class="res-h">${esc(k)}</p>${listHTML(v, {})}`; });
+  return `<section class="sec"><h2 class="h2">Results for “${esc(ui.q.trim())}”</h2></section>` + h;
+}
+
+function footHTML() {
+  return `<p class="foot">Put together from community guides in December 2026. Items tagged “Guides vary” have details that differ between guides, so trust the in-game map icon. <a href="${esc(GAME.map)}" target="_blank" rel="noopener">Interactive RDR2 map ↗</a></p>`;
+}
+
+/* ---------- Render ---------- */
+function renderHead() {
+  const done = COUNTED.filter(i => isDone(i.id)).length;
+  const pct = COUNTED.length ? Math.round(done / COUNTED.length * 100) : 0;
+  $("#pctNum").textContent = pct + "%";
+  $("#meterFill").style.width = pct + "%";
+  const c = chap(state.chapter);
+  $("#chapLink").innerHTML = `${esc(chLong(c.c))} <span>· ${esc(c.n)}</span>`;
+  const urgent = state.chapter <= 6 ? MISSABLE_ITEMS.filter(i => i.by === state.chapter && !i.tip && !isDone(i.id)).length : 0;
+  const b = $("#missBadge"); b.hidden = !urgent; b.textContent = urgent;
+  $("#hideBtn").setAttribute("aria-pressed", ui.hide ? "true" : "false");
+  document.querySelectorAll(".tab").forEach(t => { if (t.dataset.tab === ui.tab) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current"); });
+}
+function render() {
+  const fid = document.activeElement && document.activeElement.id;
+  renderHead();
+  let html;
+  if (ui.q.trim()) html = viewSearch();
+  else if (ui.tab === "missables") html = viewMissables();
+  else if (ui.tab === "collect") html = viewCollect();
+  else html = viewNow();
+  $("#view").innerHTML = html + footHTML();
+  if (fid) { const el = document.getElementById(fid); if (el && el !== document.activeElement) { try { el.focus({preventScroll: true}); } catch (e) {} } }
+}
+
+/* ---------- Events ---------- */
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.name === "chapter") {
+    state.chapter = +t.value; queueWrite(); render(); return;
+  }
+  const id = t.dataset && t.dataset.id;
+  if (!id) return;
+  if (t.checked) state.done[id] = 1; else delete state.done[id];
+  queueWrite();
+  const row = t.closest(".row");
+  if (row && t.checked && ui.hide) { row.classList.add("on", "leaving"); setTimeout(render, 320); }
+  else render();
+});
+document.addEventListener("toggle", e => {
+  const d = e.target;
+  if (d.classList && d.classList.contains("col")) { ui.open[d.dataset.col] = d.open; saveUI(); }
+}, true);
+document.addEventListener("click", e => {
+  const go = e.target.closest("[data-goto]");
+  if (go) {
+    const id = go.dataset.goto;
+    ui.tab = "collect"; ui.open[id] = true; ui.q = ""; $("#q").value = ""; saveUI(); render();
+    const el = document.getElementById("col-" + id);
+    if (el) el.scrollIntoView({block: "start", behavior: "smooth"});
+    return;
+  }
+  const tab = e.target.closest(".tab");
+  if (tab) {
+    ui.tab = tab.dataset.tab; ui.q = ""; $("#q").value = ""; saveUI(); render(); window.scrollTo({top: 0}); return;
+  }
+});
+$("#q").addEventListener("input", e => { ui.q = e.target.value; render(); });
+$("#hideBtn").addEventListener("click", () => { ui.hide = !ui.hide; saveUI(); render(); });
+$("#chapLink").addEventListener("click", () => { ui.tab = "now"; ui.q = ""; $("#q").value = ""; saveUI(); render(); window.scrollTo({top: 0, behavior: "smooth"}); });
+$("#gameBtn").addEventListener("click", () => {
+  const m = $("#gameMenu"); m.hidden = !m.hidden;
+  $("#gameBtn").setAttribute("aria-expanded", m.hidden ? "false" : "true");
+});
+
+loadLocal();
+render();
+initStorage();
+setSync(navigator.onLine === false ? "Offline · saved on this phone" : "Saved on this phone");
+window.addEventListener("online", () => setSync("Saved on this phone"));
+window.addEventListener("offline", () => setSync("Offline · saved on this phone"));
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+}
+
+/* ---------- Backup and restore ---------- */
+function backupCode() {
+  const json = JSON.stringify({v: 1, game: GAME.id, chapter: state.chapter, done: Object.keys(state.done)});
+  return "PL1:" + btoa(unescape(encodeURIComponent(json)));
+}
+$("#copyBackup").addEventListener("click", () => {
+  const code = backupCode(), msg = $("#backupMsg");
+  const fallback = () => {
+    $("#restoreBox").hidden = false;
+    const ta = $("#restoreText"); ta.value = code; ta.focus(); ta.select();
+    msg.textContent = "Copy the selected code and keep it somewhere safe.";
+  };
+  try {
+    navigator.clipboard.writeText(code).then(() => { msg.textContent = "Backup code copied. Paste it into a note or a message to yourself."; }, fallback);
+  } catch (e) { fallback(); }
+});
+$("#showRestore").addEventListener("click", () => {
+  const b = $("#restoreBox"); b.hidden = !b.hidden;
+  if (!b.hidden) $("#restoreText").focus();
+});
+let restoreArmed = 0;
+$("#doRestore").addEventListener("click", () => {
+  const msg = $("#backupMsg"), btn = $("#doRestore");
+  let data;
+  try {
+    const raw = $("#restoreText").value.trim();
+    if (!raw.startsWith("PL1:")) throw new Error("prefix");
+    data = JSON.parse(decodeURIComponent(escape(atob(raw.slice(4)))));
+    if (!data || data.game !== GAME.id || !Array.isArray(data.done)) throw new Error("shape");
+  } catch (e) {
+    msg.textContent = "That code didn’t work. Paste the whole code, starting with PL1:";
+    return;
+  }
+  if (Date.now() - restoreArmed > 6000) {
+    restoreArmed = Date.now();
+    btn.textContent = "Tap again to replace your current ticks";
+    msg.textContent = "";
+    return;
+  }
+  restoreArmed = 0;
+  btn.textContent = "Restore progress";
+  const ids = data.done.filter(id => typeof id === "string" && /^[a-z0-9-]{1,40}$/.test(id));
+  const ch = Number(data.chapter);
+  state = {done: Object.fromEntries(ids.map(id => [id, 1])), chapter: ch >= 1 && ch <= 8 ? Math.floor(ch) : 2};
+  saveLocal();
+  render();
+  $("#restoreText").value = "";
+  $("#restoreBox").hidden = true;
+  msg.textContent = "Progress restored: " + ids.length + (ids.length === 1 ? " tick." : " ticks.");
+});
+</script>
+</body>
+</html>
+
